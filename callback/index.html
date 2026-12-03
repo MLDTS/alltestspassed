@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TikTok connected — AllTestsPassed Publisher</title>
+<link rel="icon" href="../icon.png">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a href="../index.html"><img src="../icon.png" alt="AllTestsPassed logo"></a>
+    <span class="brand"><span class="a">All</span>Tests<span class="p">Passed</span></span>
+  </header>
+  <h1 id="title">Connecting TikTok…</h1>
+  <p id="msg" class="muted"></p>
+  <footer>
+    <a href="../terms.html">Terms of Service</a>
+    <a href="../privacy.html">Privacy Policy</a>
+  </footer>
+</div>
+<script>
+  const q = new URLSearchParams(location.search);
+  const t = document.getElementById('title'), m = document.getElementById('msg');
+  if (q.get('error')) {
+    t.textContent = 'TikTok connection cancelled';
+    m.textContent = q.get('error_description') || q.get('error');
+  } else if (q.get('code')) {
+    t.textContent = 'TikTok account authorized';
+    m.textContent = 'Authorization received. You can return to AllTestsPassed Publisher.';
+  } else {
+    t.textContent = 'AllTestsPassed Publisher';
+    m.textContent = 'This page receives the TikTok login redirect.';
+  }
+  // Strip the one-time code from the address bar
+  if (q.get('code')) history.replaceState(null, '', location.pathname);
+</script>
+</body>
+</html>
