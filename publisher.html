@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Publisher — AllTestsPassed</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+<script src="config.js"></script>
+<style>
+  .row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+  .acct img{width:44px;height:44px;border-radius:50%}
+  .thumbs{display:flex;gap:8px;overflow-x:auto;padding:4px 0}
+  .thumbs img{height:150px;border-radius:8px;flex:none}
+  .post{border:1px solid #33406a;border-radius:12px;padding:14px;margin:10px 0;cursor:pointer}
+  .post.sel{border-color:var(--green);box-shadow:0 0 0 2px rgba(34,197,94,.25)}
+  label{display:block;font-weight:600;margin:16px 0 6px}
+  input[type=text],textarea,select{width:100%;background:#0f1629;color:var(--text);border:1px solid #33406a;border-radius:10px;padding:10px 12px;font:inherit}
+  textarea{min-height:110px}
+  .chk{display:flex;gap:10px;align-items:center;font-weight:400;margin:8px 0}
+  .chk input{width:18px;height:18px}
+  .sub{margin-left:28px}
+  .note{font-size:14px;color:var(--muted)}
+  .warn{color:#fbbf24}
+  .err{color:#f87171}
+  button.btn{border:0;cursor:pointer;font:inherit;font-weight:700}
+  button.btn[disabled]{opacity:.45;cursor:not-allowed}
+  #log{white-space:pre-wrap;font:13px/1.5 ui-monospace,Menlo,monospace;color:var(--muted)}
+  .hidden{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a href="index.html"><img src="icon.png" alt="AllTestsPassed logo"></a>
+    <span class="brand"><span class="a">All</span>Tests<span class="p">Passed</span></span>
+    <span class="muted" style="margin-left:auto">Publisher</span>
+  </header>
+
+  <!-- Step 1: connect -->
+  <section id="connect" class="card">
+    <h2 style="margin-top:0">Connect your TikTok account</h2>
+    <p class="muted">Log in with TikTok to let AllTestsPassed Publisher post our prepared content to your account. We only read your display name and avatar and only post what you confirm below.</p>
+    <button id="loginBtn" class="btn">Login with TikTok</button>
+  </section>
+
+  <!-- Step 2: compose -->
+  <section id="compose" class="hidden">
+    <div class="card row acct">
+      <img id="avatar" alt="">
+      <div>
+        <div class="muted" style="font-size:14px">Posting to</div>
+        <strong id="nickname"></strong> <span id="username" class="muted"></span>
+      </div>
+      <button id="logoutBtn" class="btn alt" style="margin-left:auto">Disconnect</button>
+    </div>
+
+    <p id="cantPost" class="card err hidden"></p>
+
+    <div class="card">
+      <h2 style="margin-top:0">1. Choose content</h2>
+      <div id="posts"></div>
+    </div>
+
+    <div class="card" id="form">
+      <h2 style="margin-top:0">2. Review and post</h2>
+      <div class="thumbs" id="preview"></div>
+
+      <label for="title">Title</label>
+      <input type="text" id="title" maxlength="90">
+
+      <label for="desc">Caption</label>
+      <textarea id="desc" maxlength="4000"></textarea>
+
+      <label for="privacy">Who can view this post</label>
+      <select id="privacy"><option value="" selected disabled>Select privacy</option></select>
+      <div id="privacyHint" class="note"></div>
+
+      <label>Allow users to</label>
+      <div class="chk"><input type="checkbox" id="allowComment"><span>Comment</span></div>
+      <div id="commentHint" class="note"></div>
+
+      <label>Content disclosure</label>
+      <div class="chk"><input type="checkbox" id="disclose"><span>Disclose post content (promotes a brand, product or service)</span></div>
+      <div id="discloseBox" class="sub hidden">
+        <div class="chk"><input type="checkbox" id="yourBrand"><span>Your brand — you are promoting yourself or your own business</span></div>
+        <div class="chk"><input type="checkbox" id="branded"><span>Branded content — you are promoting another brand or a third party</span></div>
+        <div id="discloseHint" class="note"></div>
+      </div>
+
+      <p id="consent" class="note" style="margin-top:18px"></p>
+      <button id="postBtn" class="btn" disabled>Post to TikTok</button>
+      <div id="status" style="margin-top:12px"></div>
+    </div>
+
+    <details class="card"><summary class="muted">Activity log</summary><div id="log"></div></details>
+  </section>
+
+  <footer>
+    <a href="index.html">Home</a>
+    <a href="terms.html">Terms of Service</a>
+    <a href="privacy.html">Privacy Policy</a>
+  </footer>
+</div>
+
+<script>
+const API = window.ATP_API, SITE = window.ATP_SITE;
+const $ = id => document.getElementById(id);
+const log = m => { $('log').textContent += new Date().toLocaleTimeString() + '  ' + m + '\n'; };
+let token = null, creator = null, posts = [], selected = null;
+
+function getToken() {
+  try { const t = JSON.parse(sessionStorage.getItem('atp_token')); return t && t.access_token ? t : null; } catch { return null; }
+}
+async function api(path, body) {
+  const r = await fetch(API + path, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token.access_token },
+    body: body === undefined ? undefined : JSON.stringify(body)
+  });
+  const d = await r.json();
+  log(path + ' → ' + (d.error && d.error.code ? d.error.code : r.status));
+  return d;
+}
+
+$('loginBtn').onclick = async () => {
+  const cfg = await (await fetch(API + '/config')).json();
+  const state = crypto.getRandomValues(new Uint32Array(4)).join('-');
+  sessionStorage.setItem('atp_state', state);
+  const u = new URL('https://www.tiktok.com/v2/auth/authorize/');
+  u.search = new URLSearchParams({
+    client_key: cfg.client_key, response_type: 'code',
+    scope: 'user.info.basic,video.upload,video.publish',
+    redirect_uri: cfg.redirect_uri, state
+  });
+  location.href = u.toString();
+};
+
+$('logoutBtn').onclick = async () => {
+  try { await fetch(API + '/revoke', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: token.access_token }) }); } catch {}
+  sessionStorage.removeItem('atp_token'); location.reload();
+};
+
+async function init() {
+  token = getToken();
+  if (!token) return;
+  $('connect').classList.add('hidden'); $('compose').classList.remove('hidden');
+
+  const u = await api('/user');
+  const user = u.data && u.data.user || {};
+  $('avatar').src = user.avatar_url || 'icon.png';
+  $('nickname').textContent = user.display_name || '';
+  $('username').textContent = user.username ? '@' + user.username : '';
+
+  await loadCreator();
+  posts = await (await fetch('media/posts.json', { cache: 'no-store' })).json();
+  $('posts').innerHTML = '';
+  posts.forEach(p => {
+    const el = document.createElement('div');
+    el.className = 'post';
+    el.innerHTML = `<strong>${p.title}</strong> <span class="muted">· ${p.type === 'photo' ? p.images.length + ' photos' : 'video'}</span>
+      <div class="thumbs">${(p.images || []).slice(0, 4).map(s => `<img src="${s}" alt="">`).join('')}</div>`;
+    el.onclick = () => selectPost(p, el);
+    $('posts').appendChild(el);
+  });
+  [ 'privacy', 'disclose', 'yourBrand', 'branded', 'title' ].forEach(id => $(id).addEventListener('change', refresh));
+}
+
+async function loadCreator() {
+  const c = await api('/creator-info', {});
+  if (c.error && c.error.code !== 'ok') {
+    $('cantPost').textContent = 'You can’t post right now: ' + (c.error.message || c.error.code) + '. Please try again later.';
+    $('cantPost').classList.remove('hidden');
+    creator = null; return;
+  }
+  creator = c.data;
+  if (creator.creator_nickname) $('nickname').textContent = creator.creator_nickname;
+  if (creator.creator_avatar_url) $('avatar').src = creator.creator_avatar_url;
+  if (creator.creator_username) $('username').textContent = '@' + creator.creator_username;
+  const sel = $('privacy');
+  sel.querySelectorAll('option:not([disabled])').forEach(o => o.remove());
+  const names = { PUBLIC_TO_EVERYONE: 'Everyone', MUTUAL_FOLLOW_FRIENDS: 'Friends', FOLLOWER_OF_CREATOR: 'Followers', SELF_ONLY: 'Only me' };
+  (creator.privacy_level_options || []).forEach(v => {
+    const o = document.createElement('option'); o.value = v; o.textContent = names[v] || v; sel.appendChild(o);
+  });
+  $('allowComment').disabled = !!creator.comment_disabled;
+  $('commentHint').textContent = creator.comment_disabled ? 'Comments are turned off in your TikTok settings.' : '';
+}
+
+function selectPost(p, el) {
+  selected = p;
+  document.querySelectorAll('.post').forEach(x => x.classList.remove('sel')); el.classList.add('sel');
+  $('preview').innerHTML = p.images.map(s => `<img src="${s}" alt="">`).join('');
+  $('title').value = p.title || '';
+  $('desc').value = p.description || '';
+  refresh();
+}
+
+function refresh() {
+  const disclose = $('disclose').checked;
+  $('discloseBox').classList.toggle('hidden', !disclose);
+  if (!disclose) { $('yourBrand').checked = false; $('branded').checked = false; }
+  const yb = $('yourBrand').checked, bc = $('branded').checked;
+
+  // Branded content cannot be private
+  const onlyMe = [...$('privacy').options].find(o => o.value === 'SELF_ONLY');
+  if (onlyMe) onlyMe.disabled = bc;
+  if (bc && $('privacy').value === 'SELF_ONLY') $('privacy').value = '';
+  $('privacyHint').textContent = bc ? 'Branded content visibility cannot be set to “Only me”.' : '';
+
+  $('discloseHint').innerHTML = disclose
+    ? (bc ? 'Your photo/video will be labeled as “Paid partnership”.'
+          : yb ? 'Your photo/video will be labeled as “Promotional content”.'
+               : '<span class="warn">You need to indicate if your content promotes yourself, a third party, or both.</span>')
+    : '';
+
+  $('consent').innerHTML = bc
+    ? 'By posting, you agree to TikTok’s <a href="https://www.tiktok.com/legal/page/global/bc-policy/en" target="_blank">Branded Content Policy</a> and <a href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en" target="_blank">Music Usage Confirmation</a>.'
+    : 'By posting, you agree to TikTok’s <a href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en" target="_blank">Music Usage Confirmation</a>.';
+
+  const ok = creator && selected && $('privacy').value && (!disclose || yb || bc);
+  $('postBtn').disabled = !ok;
+}
+
+$('postBtn').onclick = async () => {
+  $('postBtn').disabled = true;
+  $('status').innerHTML = '<span class="muted">Sending to TikTok…</span>';
+  const body = {
+    title: $('title').value, description: $('desc').value,
+    privacy_level: $('privacy').value,
+    disable_comment: !$('allowComment').checked,
+    brand_organic_toggle: $('yourBrand').checked,
+    brand_content_toggle: $('branded').checked,
+    photo_images: selected.images.map(s => new URL(s, SITE).href)
+  };
+  const r = await api('/publish/photo', body);
+  if (!r.data || !r.data.publish_id) {
+    $('status').innerHTML = '<span class="err">TikTok returned an error: ' + ((r.error && (r.error.message || r.error.code)) || 'unknown') + '</span>';
+    refresh(); return;
+  }
+  $('status').innerHTML = '<span class="muted">Uploaded. TikTok is processing your post — it may take a few minutes to appear on your profile.</span>';
+  pollStatus(r.data.publish_id, 0);
+};
+
+async function pollStatus(id, n) {
+  const s = await api('/status', { publish_id: id });
+  const st = s.data && s.data.status;
+  if (st === 'PUBLISH_COMPLETE') { $('status').innerHTML = '<strong style="color:var(--green)">Posted to TikTok ✓</strong>'; return; }
+  if (st === 'FAILED') { $('status').innerHTML = '<span class="err">Publishing failed: ' + (s.data.fail_reason || 'unknown reason') + '</span>'; return; }
+  if (n < 20) setTimeout(() => pollStatus(id, n + 1), 3000);
+  else $('status').innerHTML = '<span class="muted">Still processing. Check your TikTok profile in a few minutes.</span>';
+}
+
+init();
+</script>
+</body>
+</html>
