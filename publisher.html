@@ -120,7 +120,7 @@ async function api(path, body) {
     body: body === undefined ? undefined : JSON.stringify(body)
   });
   const d = await r.json();
-  log(path + ' → ' + (d.error && d.error.code ? d.error.code : r.status));
+  log(path + ' → ' + r.status + ' ' + (d.error ? (d.error.code + (d.error.log_id ? ' log_id=' + d.error.log_id : '')) : ''));
   return d;
 }
 
@@ -236,7 +236,7 @@ $('postBtn').onclick = async () => {
   };
   const r = await api('/publish/photo', body);
   if (!r.data || !r.data.publish_id) {
-    $('status').innerHTML = '<span class="err">TikTok returned an error: ' + ((r.error && (r.error.message || r.error.code)) || 'unknown') + '</span>';
+    $('status').innerHTML = '<span class="err">TikTok returned an error' + (r.error && r.error.code ? ' [' + r.error.code + ']' : '') + ': ' + ((r.error && r.error.message) || 'unknown') + '</span>';
     refresh(); return;
   }
   $('status').innerHTML = '<span class="muted">Uploaded. TikTok is processing your post — it may take a few minutes to appear on your profile.</span>';
